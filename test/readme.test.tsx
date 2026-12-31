@@ -9,8 +9,8 @@ import { dataOf } from "./helpers.js";
 test("what bots see: the HTML at the top of the README", () => {
   expect(render(mailto("you@yoursite.com"))).toBe(
     `<a href="#" data-safe-contact="bW9jLmV0aXNydW95QHVveTpvdGxpYW0KbW9jLmV0aXNydW95QHVveQ==" aria-label="Email address, activate to show">` +
-    `<span aria-hidden="true">uho@puweher.mifi</span></a>`);
-  expect(decoy(mailto("you@yoursite.com"))).toBe("uho@puweher.mifi");
+    `<span aria-hidden="true">ian@mint-elm.net</span></a>`);
+  expect(decoy(mailto("you@yoursite.com"))).toBe("ian@mint-elm.net");
 });
 
 test("React with server components", () => {

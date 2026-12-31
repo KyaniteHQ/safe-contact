@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 const EMAIL = "hello@example.com";
 const PHONE = "+39 012 345 6789";
 const backwards = (text: string) => Array.from(text).reverse().join("");
-const DECOY_EMAIL = /^[a-z0-9._-]+@[a-z-]+\.[a-z]{4,6}$/;
+const DECOY_EMAIL = /^[a-z0-9._]+@[a-z0-9-]+\.(com|net|org)$/;
 const DECOY_PHONE = /^\+0\d \d{3} \d{3} \d{4}$/;
 
 const hiddenLinks = (page: Page) => page.locator("main dd a");
@@ -24,37 +24,52 @@ for (const path of ["/", "/react.html"]) {
       const scripts = await page.locator("script[src]").evaluateAll((els) => els.map((el) => (el as HTMLScriptElement).src));
       const sources = [html, ...(await Promise.all(scripts.map(async (src) => (await request.get(src)).text())))];
       const rendered = [await page.content(), await page.locator("body").innerText()];
-      // The decoys are meant to be in the HTML, and the backwards text in the page.
+      // The decoys are meant to be there.
       for (const text of [...sources, ...rendered]) {
         expect(text).not.toMatch(/example\.com|mailto:hello|tel:\+39|sms:\+39/);
         expect(text).not.toMatch(/345 ?6789|0123456789/);
       }
     });
 
-    test("the HTML holds a made-up address and a made-up number; the page shows the real ones backwards", async ({ page, request }) => {
+    test("the HTML and, after the script ran, the page's text hold a made-up address and number", async ({ page, request }) => {
       const [email, phone] = textsInHtml(await (await request.get(path)).text());
       expect(email).toMatch(DECOY_EMAIL);
       expect(email).not.toBe(EMAIL);
       expect(email!.length).toBe(EMAIL.length);
       expect(phone).toMatch(DECOY_PHONE);
-      await expect(hiddenLinks(page).first()).toHaveText(backwards(EMAIL));
-      await expect(hiddenLinks(page).nth(2)).toHaveText(backwards(PHONE));
+      await expect(hiddenLinks(page).first()).toHaveText(email!);
+      await expect(hiddenLinks(page).nth(2)).toHaveText(phone!);
       await expect(hiddenLinks(page).first()).toHaveAttribute("href", "#");
       await expect(hiddenLinks(page).first()).toHaveAttribute("data-safe-contact");
+      // Not backwards in the page's markup either, and the shadow root is closed.
+      expect(await page.content()).not.toContain(backwards(EMAIL));
+      expect(await page.evaluate(() => document.querySelector("main dd a span")!.shadowRoot)).toBeNull();
     });
 
-    test("the backwards text is drawn the right way round, so people read the real address", async ({ page }) => {
-      const positions = await page.locator("main dd bdo").first().evaluate((bdo) => {
+    test("people see the real address: drawn over the decoy, the right way round", async ({ page }) => {
+      // Open the shadow roots, so the test can look inside.
+      await page.addInitScript(() => {
+        const attach = Element.prototype.attachShadow;
+        Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: "open" }); };
+      });
+      await page.reload();
+      await expect(page.locator("main dd bdo").first()).toHaveText(backwards(EMAIL));
+      const { positions, decoyWidth } = await page.locator("main dd bdo").first().evaluate((bdo) => {
+        const range = document.createRange();
+        const decoy = (bdo.getRootNode() as ShadowRoot).host.firstChild!;
+        range.selectNodeContents(decoy);
+        const decoyWidth = range.getBoundingClientRect().width;
         const text = bdo.firstChild!;
-        return Array.from({ length: text.textContent!.length }, (_, i) => {
-          const range = document.createRange();
+        const positions = Array.from({ length: text.textContent!.length }, (_, i) => {
           range.setStart(text, i);
           range.setEnd(text, i + 1);
           return range.getBoundingClientRect().left;
         });
+        return { positions, decoyWidth };
       });
-      // The last character in the page text is drawn first, on the left.
+      // The last character in the hidden text is drawn first, on the left; the decoy is not drawn.
       for (let i = 1; i < positions.length; i++) expect(positions[i]).toBeLessThan(positions[i - 1]!);
+      expect(decoyWidth).toBe(0);
     });
 
     test("hover reveals a real mailto: link with the address", async ({ page }) => {
@@ -80,6 +95,7 @@ for (const path of ["/", "/react.html"]) {
 
     test("pressing down reveals it before the click lands", async ({ page }) => {
       const link = hiddenLinks(page).first();
+      await link.scrollIntoViewIfNeeded(); // the raw mouse below does not scroll
       const box = (await link.boundingBox())!;
       await page.evaluate(() => document.addEventListener("click", (e) => e.preventDefault(), { once: true }));
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 1 });
@@ -142,7 +158,7 @@ test("plain HTML: links added after the page loaded are drawn and revealed too",
   await page.goto("/");
   const link = /<dd><a [^>]*><span[^>]*>[^<]*<\/span><\/a>/.exec(await (await request.get("/")).text())![0];
   await page.locator("main").evaluate((main, html) => main.insertAdjacentHTML("afterbegin", html.replace("<a ", '<a id="late" ')), link);
-  await expect(page.locator("#late")).toHaveText(backwards(EMAIL));
+  await expect(page.locator("#late")).toHaveText(DECOY_EMAIL);
   await page.locator("#late").hover();
   await expect(page.locator("#late")).toHaveAttribute("href", `mailto:${EMAIL}`);
   await expect(page.locator("#late")).toHaveText(EMAIL);
@@ -158,7 +174,24 @@ test("plain HTML: without JavaScript the decoy stays", async ({ browser }) => {
 
 test("plain HTML: the counter drops as links are revealed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#count")).toHaveText("4");
+  await expect(page.locator("#count")).toHaveText("5");
   await hiddenLinks(page).first().hover();
-  await expect(page.locator("#count")).toHaveText("3");
+  await expect(page.locator("#count")).toHaveText("4");
+});
+
+test("plain HTML: the upper plate stays put on hover while the lower one shows the real link", async ({ page }) => {
+  const address = "sara@example.com";
+  await page.goto("/");
+  const upper = page.locator(".plates a");
+  const lower = page.locator(".plates text");
+  await expect(upper).toHaveText(DECOY_EMAIL);
+  await expect(lower).toHaveText("#");
+  const before = await upper.boundingBox();
+  await upper.hover();
+  await expect(lower).toHaveText(`mailto:${address}`);
+  expect((await upper.boundingBox())!.width).toBeCloseTo(before!.width, 1);
+  await page.getByRole("button", { name: "Hide it again" }).click();
+  await expect(upper).toHaveText(DECOY_EMAIL);
+  await upper.hover();
+  await expect(upper).toHaveAttribute("href", `mailto:${address}`);
 });

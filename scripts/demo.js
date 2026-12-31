@@ -6,23 +6,26 @@ import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { encode, mailto, render, sms, tel } from "../dist/index.js";
+import { livePlates } from "./plates.js";
 
 const EMAIL = "hello@example.com";
+const PLATES_EMAIL = "sara@example.com"; // the same as in the README banner
 const PHONE = "+39 012 345 6789";
 
 rmSync("site", { recursive: true, force: true });
 mkdirSync("site");
-for (const file of ["style.css", "count.js"]) copyFileSync(`demo/${file}`, `site/${file}`);
+for (const file of ["style.css", "count.js", "plates.js", "geist-mono.woff2", "geist-mono-OFL.txt"]) copyFileSync(`demo/${file}`, `site/${file}`);
 copyFileSync("dist/auto.js", "site/auto.js");
 
 const links = {
+  plates: render(mailto(PLATES_EMAIL)) + livePlates(PLATES_EMAIL),
   email: render(mailto(EMAIL)),
   label: render(mailto(EMAIL, { subject: "Hello from the demo" }), { label: "Email us" }),
   phone: render(tel(PHONE)),
   sms: render(sms(PHONE, "Hi!")),
 };
 writeFileSync("site/index.html", readFileSync("demo/index.html", "utf8")
-  .replace(/<!--(email|label|phone|sms)-->/g, (_, key) => links[key]));
+  .replace(/<!--(plates|email|label|phone|sms)-->/g, (_, key) => links[key]));
 
 const DATA = {
   email: encode(mailto(EMAIL)),
