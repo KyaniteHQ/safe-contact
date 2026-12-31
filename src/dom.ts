@@ -5,21 +5,32 @@ import { ATTRIBUTE, decode, reverse } from "./contact.js";
 
 const DECOY = `a[${ATTRIBUTE}] > span[aria-hidden]`;
 
+const drawn = new WeakSet<Element>();
+
 /**
- * Shows people the real contact in place of the decoy: written backwards
- * inside <bdo dir="rtl">, which the browser draws the right way round. The
- * page text still holds no address. Nothing happens to a link already drawn
- * or revealed, or to one that is not a valid hidden link.
+ * Draws the real contact over a decoy. It goes into a closed shadow root,
+ * which people see and the page's text does not include: a bot that runs the
+ * page still reads the decoy. In there it is written backwards, inside
+ * <bdo dir="rtl">, which the browser draws the right way round, so tools that
+ * do look into shadow roots find no address either.
+ */
+export function drawOver(decoy: Element, text: string): void {
+  if (drawn.has(decoy)) return;
+  drawn.add(decoy);
+  const bdo = decoy.ownerDocument.createElement("bdo");
+  bdo.dir = "rtl";
+  bdo.textContent = reverse(text);
+  decoy.attachShadow({ mode: "closed" }).append(bdo);
+}
+
+/**
+ * Shows people the real contact in place of the decoy. Nothing happens to a
+ * link already drawn or revealed, or to one that is not a valid hidden link.
  */
 export function draw(link: Element): void {
   const decoy = link.querySelector(":scope > span[aria-hidden]");
   const contact = decoy && decode(link.getAttribute(ATTRIBUTE) ?? "");
-  if (!contact) return;
-  const bdo = link.ownerDocument.createElement("bdo");
-  bdo.dir = "rtl";
-  bdo.setAttribute("aria-hidden", "true");
-  bdo.textContent = reverse(contact.text);
-  decoy.replaceWith(bdo);
+  if (contact) drawOver(decoy, contact.text);
 }
 
 /**
@@ -31,7 +42,6 @@ export function reveal(link: Element): string | null {
   if (!contact) return null;
   link.removeAttribute(ATTRIBUTE);
   link.removeAttribute("aria-label");
-  // The decoy or the backwards text, whichever the link holds.
   link.querySelector(":scope > [aria-hidden]")?.replaceWith(contact.text);
   link.setAttribute("href", contact.href);
   return contact.href;

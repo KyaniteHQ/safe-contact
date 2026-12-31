@@ -17,6 +17,15 @@
     <p class="links"><a href="https://github.com/KyaniteHQ/safe-contact">GitHub</a> · <a href="https://www.npmjs.com/package/safe-contact">npm</a> · <a href="react.html">React demo</a></p>
   </header>
 
+  <section class="sides" aria-labelledby="sides">
+    <h2 id="sides">See what people and bots get</h2>
+    <p>This diagram is live. When you hover, tab to, or tap the top address, it looks the same while the lower plate changes from a fake address to a real mailto: link.</p>
+    <div class="plates"><!--plates--></div>
+    <p class="cue">Hover, tab to, or tap the address</p>
+    <p class="live"><span></span> <button type="button" hidden>Hide it again</button></p>
+    <pre class="live-code"><code></code></pre>
+  </section>
+
   <section class="try" aria-labelledby="try">
     <h2 id="try">Try it</h2>
     <dl>
@@ -26,7 +35,7 @@
       <dt>Text message</dt><dd><!--sms--></dd>
     </dl>
     <p class="status" aria-live="polite">Hidden links on this page: <strong id="count"></strong>. Hover one and watch it drop.</p>
-    <p class="proof">Now open View Source (<kbd>Ctrl</kbd>+<kbd>U</kbd>, or <kbd>⌘</kbd><kbd>⌥</kbd><kbd>U</kbd> on a Mac) and search for <code>&#64;example</code><!-- an entity, so this instruction is not itself a match -->. It isn't there. Neither is the phone number. What is there is a made-up address that goes nowhere.</p>
+    <p class="proof">Now open View Source (<kbd>Ctrl</kbd>+<kbd>U</kbd>, or <kbd>⌘</kbd><kbd>⌥</kbd><kbd>U</kbd> on a Mac) and search for <code>&#64;example</code><!-- an entity, so this instruction is not itself a match -->. It isn't there. Neither is the phone number. What is there is a made-up address.</p>
   </section>
 
   <section aria-labelledby="use">
@@ -51,8 +60,8 @@
   <section aria-labelledby="how">
     <h2 id="how">How it works</h2>
     <ol>
-      <li>The HTML holds a decoy in place of the address: a made-up user name, domain and top-level domain that reads like an address but cannot be delivered. For a phone number it is random digits after <code>+0</code>, a country code that does not exist. A bot that harvests the HTML gets junk.</li>
-      <li>As soon as the page is on screen, the script draws the real address for people, written backwards inside <code>&lt;bdo dir="rtl"&gt;</code>. The browser displays it the right way round, but the page text is still backwards, so a bot that runs the page finds no address either.</li>
+      <li>The HTML holds a decoy in place of the address: a common name at a made-up two-word or word-and-number domain ending in .com, .net or .org, so it looks ordinary. For a phone number it is random digits after <code>+0</code>, a country code that does not exist. A bot that harvests the HTML gets a wrong address.</li>
+      <li>As soon as the page is on screen, the script draws the real address over the decoy in a closed shadow root, a part of the page that page scripts and text searches do not see. The page text still holds the decoy, so a bot that runs the page and reads its text finds the decoy too.</li>
       <li>The real link is kept scrambled in a <code>data-safe-contact</code> attribute. Its <code>href</code> is just <code>#</code>: no <code>mailto:</code> link for a bot to follow, but it looks and behaves like any other link.</li>
       <li>When someone hovers, focuses, taps or clicks, it becomes a real link, just before the click lands. One click opens the mail app.</li>
     </ol>
@@ -62,5 +71,6 @@
 </main>
 <footer><p>MIT licence · made by <a href="https://github.com/KyaniteHQ">KyaniteHQ</a></p></footer>
 <script src="count.js" defer></script>
+<script src="plates.js" defer></script>
 </body>
 </html>

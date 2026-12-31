@@ -62,10 +62,9 @@ describe("encode and decode", () => {
 });
 
 describe("decoy", () => {
-  // A made-up address that reads like one: user@name.tld, letters, digits and
-  // one of . _ - in the user part, a hyphen at most in the name, a top-level
-  // domain of 4 to 6 letters that is nobody's.
-  const FAKE_ADDRESS = /^[a-z0-9]+(?:[._-][a-z0-9]+)?@[a-z]+(?:-[a-z]+)?\.[a-z]{4,6}$/;
+  // Letters, digits and . _ in the user part; words and hyphens, or a word and
+  // a number, in the name; an everyday top-level domain.
+  const FAKE_ADDRESS = /^[a-z0-9]+(?:[._][a-z]+)*@(?:[a-z]+(?:-[a-z]+)+|[a-z]+\d+)\.(?:com|net|org)$/;
 
   test("an email decoy looks like an address, is not the real one, and is as long as it", () => {
     for (const address of [ADDRESS, "a@b.co", "first.last@sub.company-name.co.uk", "jean-pierre_dupont99@universite-paris.fr"]) {
@@ -76,6 +75,19 @@ describe("decoy", () => {
       expect(fake.split("@")[1], address).not.toBe(address.split("@")[1]);
       if (address.split("@")[1]!.length >= 8) expect(fake.length, address).toBe(address.length);
     }
+  });
+
+  test("every length of address works, down to the shortest", () => {
+    for (let user = 1; user <= 64; user++) for (const domain of ["b.co", "example.com", `${"x".repeat(user)}.example`]) {
+      const address = `${"q".repeat(user)}@${domain}`;
+      const fake = decoy(mailto(address));
+      expect(fake, address).toMatch(FAKE_ADDRESS);
+      expect(fake.length, address).toBe(address.length + Math.max(0, 8 - domain.length));
+    }
+  });
+
+  test("text that is not an address still gets one", () => {
+    expect(decoy({ text: "Écrivez-nous", href: `mailto:${ADDRESS}` })).toMatch(FAKE_ADDRESS);
   });
 
   test("a phone decoy keeps the shape and has random digits after +0, a country code nobody has", () => {

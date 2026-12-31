@@ -1,22 +1,26 @@
+<a href="https://kyanitehq.github.io/safe-contact/">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/banner-dark.png">
-  <img alt="safe-contact by KyaniteLabs. Show your email to people, not to spam bots." src=".github/banner-light.png">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/banner-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset=".github/banner-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/banner-dark.svg">
+  <img alt="safe-contact by KyaniteLabs. Two stacked plates: the lit upper plate for people shows the real email address, and the lower plate for bots shows a made-up address copied letter by letter." src=".github/banner-light.svg">
 </picture>
+</a>
 
 # safe-contact
 
 Show your email address and phone number to people, not to spam bots.
 
-Bots scrape web pages for addresses and sell them to spammers. `safe-contact` keeps the address out of your page's code: the HTML holds a made-up address that cannot be delivered, so a bot that takes it gets junk. People see the real address as soon as the page is on screen, and the moment they point at it, focus it or tap it, the link becomes a real `mailto:` link. It looks and works like a normal link, and one click opens the mail app.
+Bots scrape web pages for addresses and sell them to spammers. `safe-contact` keeps the address out of your page's code: the HTML holds a made-up one, so a bot that takes it gets a wrong address. People see the real address as soon as the page is on screen, and the moment they point at it, focus it or tap it, the link becomes a real `mailto:` link. It looks and works like a normal link, and one click opens the mail app.
 
 **[Live demo](https://kyanitehq.github.io/safe-contact/)** · 0.6 KB browser script · no CSS · works with a strict Content Security Policy · React, plain HTML or a CLI
 
 ```html
 <!-- What bots see in the HTML: a made-up address -->
-<a href="#" data-safe-contact="bW9jLmV0aXNy…" aria-label="Email address, activate to show"><span aria-hidden="true">uho@puweher.mifi</span></a>
+<a href="#" data-safe-contact="bW9jLmV0aXNy…" aria-label="Email address, activate to show"><span aria-hidden="true">ian@mint-elm.net</span></a>
 
-<!-- What people see once the page is on screen: you@yoursite.com. The page text is still backwards. -->
-<a href="#" data-safe-contact="bW9jLmV0aXNy…" aria-label="Email address, activate to show"><bdo dir="rtl" aria-hidden="true">moc.etisruoy@uoy</bdo></a>
+<!-- What people see once the page is on screen: you@yoursite.com. The page text still holds the decoy. -->
+<a href="#" data-safe-contact="bW9jLmV0aXNy…" aria-label="Email address, activate to show"><span aria-hidden="true">ian@mint-elm.net</span></a>
 
 <!-- After they hover, focus or tap it: -->
 <a href="mailto:you@yoursite.com">you@yoursite.com</a>
@@ -133,8 +137,8 @@ These matter more than which setup you pick. They are the usual mistakes:
 
 ## How it works
 
-1. The HTML holds a decoy in place of the address: a made-up user name, domain and top-level domain (`uho@puweher.mifi`) that reads like an address but cannot be delivered. For a phone number it is random digits after `+0`, a country code that does not exist. A bot that harvests the HTML gets junk.
-2. As soon as the page is on screen, the script draws the real address for people: written backwards inside `<bdo dir="rtl">`, which the browser displays the right way round. People read it normally; the page text is still backwards, so a bot that runs the page and pattern-matches its text finds no address either.
+1. The HTML holds a decoy in place of the address: a common name at a made-up two-word or word-and-number domain ending in .com, .net or .org (`ian@mint-elm.net`), so it looks ordinary. For a phone number it is random digits after `+0`, a country code that does not exist. A bot that harvests the HTML gets a wrong address.
+2. As soon as the page is on screen, the script draws the real address over the decoy in a closed shadow root, a part of the page that page scripts and text searches do not see. People read it normally; the page text still holds the decoy, so a bot that runs the page and reads its text finds the decoy too.
 3. The real link is scrambled in the `data-safe-contact` attribute (the address and link, reversed, then base64). The `href` is `#` (or your `placeholderHref`), so there's no `mailto:` link to find, yet browsers and your CSS treat it as a normal link.
 4. When someone hovers, focuses, taps or clicks, it becomes a real `mailto:`, `tel:` or `sms:` link just before the click lands. Copying the text copies the real address.
 
@@ -146,7 +150,7 @@ The decoy is derived from the address, so the same address always gets the same 
 
 **Without JavaScript** the decoy stays on screen, and clicking it only jumps to the top of the page, or to your `placeholderHref`.
 
-**Limits.** No trick stops a bot built to beat it. Most harvesters read raw HTML, and take home the decoy; some run the page in a headless browser, and find only backwards text; very few hover over every link. This stops all but the last kind. It hides addresses from harvesters. It does not filter spam or hide an address that is already public elsewhere.
+**Limits.** No trick stops a bot built to beat it. Most harvesters read raw HTML, and take home the decoy; some run the page in a headless browser, and find the decoy too; very few hover over every link. This stops all but the last kind. It hides addresses from harvesters. It does not filter spam or hide an address that is already public elsewhere.
 
 ## API
 
@@ -178,7 +182,7 @@ encode(contact: Contact): string             // the value for <SafeContact data>
 decode(data: string): Contact | null         // null unless it is a mailto:, tel: or sms: contact
 
 listen(document?: Document): void            // browser: draw hidden links for people, reveal them on hover, focus, press or click; safe to call twice
-draw(link: Element): void                    // browser: show one link's real address now (backwards in the page text), keeping it hidden from bots
+draw(link: Element): void                    // browser: show one link's real address now (the decoy stays in the page text), keeping it hidden from bots
 reveal(link: Element): string | null         // browser: reveal one link now; returns its real href
 
 type Contact = { text: string; href: string } // text: what the link shows; href: the mailto:/tel:/sms: URL

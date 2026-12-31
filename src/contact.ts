@@ -84,11 +84,10 @@ export function reverse(text: string): string {
 
 /**
  * What the HTML holds in place of the contact: a made-up address or number
- * that reads like one but cannot be delivered. A harvester that reads the HTML
- * gets junk. For an email it is a random user name (one or two parts, sometimes
- * digits), a random domain and a made-up top-level domain; for a phone number,
- * random digits after "+0", a country code that does not exist. People never
- * see it: the script draws the real contact in its place as soon as it runs.
+ * that looks ordinary, so a harvester takes it for the real one. For an email
+ * it is a common name at a made-up .com, .net or .org domain; for a phone
+ * number, random digits after "+0", a country code that does not exist. People
+ * never see it: the script draws the real contact over it as soon as it runs.
  *
  * It is derived from the contact, so the same contact always gets the same
  * decoy: server and client render alike, and builds are reproducible. It has
@@ -99,59 +98,64 @@ export function decoy({ text, href }: Contact): string {
   return href.startsWith("mailto:") ? fakeAddress(text, next) : fakeNumber(text, next);
 }
 
-const CONSONANTS = "bcdfghjklmnprstvwz";
-const VOWELS = "aeiou";
+// Each list has words of every length from 3 to 7, so words() can fill any length.
+// Marked pure so the browser script, which makes no decoys, leaves them out.
+const NAMES = /* @__PURE__ */ "ana ben eva ian kai leo mia tom zoe anna dave emma jack lena luca nina noah sara alice clara david elena james laura marco peter sofia amelia carlos daniel hannah martin oliver sophie charlie gabriel jessica natalie patrick vanessa william".split(" ");
+const SURNAMES = /* @__PURE__ */ "fox kim lee bell cole reed ward adams baker clark evans moore carter foster harris miller murphy bennett collins jenkins sanders simmons".split(" ");
+const PLACES = /* @__PURE__ */ "ash bay elm fig fir ivy oak cove fern mill mint birch cedar maple stone copper harbor meadow willow juniper lantern orchard saffron".split(" ");
 
 type Next = () => number;
 
 const between = (next: Next, min: number, max: number) => min + Math.floor(next() * (max - min + 1));
-const pick = (next: Next, from: string) => from[between(next, 0, from.length - 1)]!;
-const digit = (next: Next) => String(between(next, 0, 9));
-const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
+const pick = <T>(next: Next, from: readonly T[]): T => from[between(next, 0, from.length - 1)]!;
+const number = (count: number, next: Next) => String(between(next, 10 ** (count - 1), 10 ** count - 1));
 
-/** Pronounceable: consonants and vowels in turn, e.g. "kovari" or "abeno". */
-function word(length: number, next: Next): string {
-  let vowel = next() < 0.5;
+/** One word of exactly `length` characters, 3 to 7. */
+const word = (length: number, next: Next, list: string[]) => pick(next, list.filter((w) => w.length === length));
+
+/** Words joined by `separator`, `length` characters in all: one from `first`, then from `rest`, never the same twice in a row. */
+function words(length: number, separator: string, next: Next, first: string[], rest: string[]): string {
   let out = "";
-  for (let i = 0; i < length; i++, vowel = !vowel) out += pick(next, vowel ? VOWELS : CONSONANTS);
-  return out;
+  for (let list = first, last = ""; ; list = rest) {
+    const room = length - out.length;
+    // A word that ends it, or one that leaves room for a separator and at least 3 letters.
+    last = pick(next, list.filter((w) => w !== last && (w.length === room || w.length <= room - 4)));
+    out += last;
+    if (last.length === room) return out;
+    out += separator;
+  }
 }
 
-/** Two words joined by `separator`, each at least `min` letters long, the first at most 8. */
-function pair(length: number, min: number, separator: string, next: Next): string {
-  const first = between(next, min, Math.min(8, length - min - 1));
-  return `${word(first, next)}${separator}${word(length - first - 1, next)}`;
-}
-
-/** e.g. "ren.olav42@sivome.kuzda", as long as the real address. */
+/** e.g. "clara.reed@oak-meadow.com", as long as the real address. */
 function fakeAddress(address: string, next: Next): string {
-  const at = address.indexOf("@");
-  const user = fakeUser(at < 0 ? address.length : at, next);
-  const domain = fakeDomain(at < 0 ? 0 : address.length - at - 1, next);
-  return `${user}@${domain}`;
+  const at = address.indexOf("@") < 0 ? address.length : address.indexOf("@"); // encode() takes any text
+  const domain = address.slice(at + 1);
+  let user: string, host: string;
+  do user = fakeUser(at, next); while (user === address.slice(0, at));
+  do host = fakeDomain(domain.length, next); while (host === domain);
+  return `${user}@${host}`;
 }
 
+/** A first name, a first name and a surname, or a first name and a number. */
 function fakeUser(length: number, next: Next): string {
-  length = clamp(length, 2, 40);
-  const digits = length >= 5 && next() < 0.4 ? between(next, 1, 2) : 0;
-  const letters = length - digits;
-  let user = letters >= 9 || (letters >= 6 && next() < 0.5) ? pair(letters, 2, pick(next, "._-"), next) : word(letters, next);
-  for (let i = 0; i < digits; i++) user += digit(next);
-  return user;
+  if (length < 3) return Array.from({ length }, () => pick(next, [..."abcdefghjklmnprstw"])).join("");
+  if (length > 7) return words(length, pick(next, [".", ".", "_"]), next, NAMES, SURNAMES);
+  return length > 4 && next() < 0.4 ? word(length - 2, next, NAMES) + number(2, next) : word(length, next, NAMES);
 }
 
-/** A name and a top-level domain of 4 to 6 letters: long enough to be nobody's. */
+/**
+ * Two words and a hyphen, or, when that is too long, a word and a number: they
+ * read like a small site's name, and are far less often taken than one word.
+ */
 function fakeDomain(length: number, next: Next): string {
-  length = clamp(length, 8, 60);
-  const tld = between(next, 4, Math.min(6, length - 4));
-  const name = length - tld - 1;
-  return `${name >= 11 || (name >= 8 && next() < 0.5) ? pair(name, 3, "-", next) : word(name, next)}.${word(tld, next)}`;
+  const name = Math.max(length - 4, 4);
+  return `${name > 6 ? words(name, "-", next, PLACES.filter((w) => w.length < name), PLACES) : word(3, next, PLACES) + number(name - 3, next)}.${pick(next, ["com", "com", "net", "org"])}`;
 }
 
 /** The number as written, every digit random, after "+0": no country code starts with 0. */
 function fakeNumber(number: string, next: Next): string {
   let first = true;
-  return `+${number.replace(/^\+/, "").replace(/\d/g, () => (first ? ((first = false), "0") : digit(next)))}`;
+  return `+${number.replace(/^\+/, "").replace(/\d/g, () => (first ? ((first = false), "0") : String(between(next, 0, 9))))}`;
 }
 
 /** FNV-1a, a 32-bit hash of the text. */
