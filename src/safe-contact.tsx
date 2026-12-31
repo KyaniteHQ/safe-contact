@@ -3,12 +3,13 @@
 // tree (Next.js App Router) the plain address never reaches the browser:
 // <Email>, <Phone> and <Sms> scramble it on the server and pass this component
 // the result. It renders the same markup as render(): the decoy on the server
-// and for hydration, the real contact drawn over it once it is on screen, and a plain link once a person reaches for it. React owns every change, so
-// hydration and re-renders stay consistent.
+// and for hydration, the real contact drawn over it once it is on screen, and
+// a plain link once a person reaches for it. React owns every change to the
+// link, so hydration and re-renders stay consistent.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
-import { decode, decoy, hiddenAttributes } from "./contact.js";
+import { decode, decoy, hiddenAttributes, type InPageHref } from "./contact.js";
 import { drawOver } from "./dom.js";
 
 // Before the first paint in the browser; a no-op on the server, without the warning.
@@ -21,6 +22,8 @@ export interface SafeContactProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEl
   children?: ReactNode;
   /** What screen readers hear before the link is revealed. */
   hint?: string;
+  /** Where the link points before the reveal, such as "#email-note". Defaults to "#". */
+  placeholderHref?: InPageHref;
 }
 
 function chain<E extends SyntheticEvent>(theirs: ((event: E) => void) | undefined, ours: () => void) {
@@ -30,7 +33,7 @@ function chain<E extends SyntheticEvent>(theirs: ((event: E) => void) | undefine
   };
 }
 
-export function SafeContact({ data, children, hint, onPointerEnter, onPointerDown, onFocus, onClick, ...rest }: SafeContactProps) {
+export function SafeContact({ data, children, hint, placeholderHref, onPointerEnter, onPointerDown, onFocus, onClick, ...rest }: SafeContactProps) {
   const [shown, setShown] = useState(false);
   const fake = useRef<HTMLSpanElement>(null);
   const contact = useMemo(() => decode(data), [data]);
@@ -42,7 +45,7 @@ export function SafeContact({ data, children, hint, onPointerEnter, onPointerDow
   const show = () => setShown(true);
   return (
     <a {...rest}
-      {...(shown ? { href: contact.href } : hiddenAttributes(contact, "", { hint, labelled: children != null }))}
+      {...(shown ? { href: contact.href } : hiddenAttributes(contact, "", { hint, labelled: children != null, placeholderHref }))}
       onPointerEnter={chain(onPointerEnter, show)}
       onPointerDown={chain(onPointerDown, show)}
       onFocus={chain(onFocus, show)}
